@@ -6,14 +6,17 @@ import os
 import random
 from os import PathLike
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
 
 from secret_santa.const import MINIMUM_NUMBER_OF_PARTICIPANTS, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_NUMBER
 from secret_santa.model.participant import Participant
-from secret_santa.twilio_messaging_service import TwilioMessagingService
 from secret_santa.util import file, misc, path
 from secret_santa.util import logging as logging_util
+
+if TYPE_CHECKING:
+    from secret_santa.messaging_service import MessagingService
 
 # Set up the main logger
 logger = logging_util.get_logger("main")
@@ -38,6 +41,7 @@ class SecretSanta:
         *,
         show_arrangement: bool = False,
         dry_run: bool,
+        messaging_client: MessagingService,
     ) -> None:
         """Initialize the Secret Santa game class.
 
@@ -46,6 +50,7 @@ class SecretSanta:
                 If omitted, will try to look for the file at ``{project_root}/participants.json``.
             show_arrangement: Whether the arrangement will be shown once it's calculated.
             dry_run: If ``True``, the class methods will run a dry run (not execute some things).
+            messaging_client: The messaging client to send the messages with.
 
         """
         # Set up the class logger
@@ -66,8 +71,8 @@ class SecretSanta:
         self.participants = self.load_participants(participants_json_path=participants_json_path)
         self.logger.info(f"A total of {len(self.participants)} participants have been loaded")
 
-        # Initialize the Twilio messaging client
-        self.messaging_client = TwilioMessagingService(alphanumeric_id="SecretSanta")
+        # Set the messaging client to send the messages with
+        self.messaging_client = messaging_client
         # Set whether the arrangement will be shown once it's decided
         self.show_arrangement = show_arrangement
         # Set whether the class methods should run a dry run or not

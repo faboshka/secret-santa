@@ -29,6 +29,7 @@ lint = [
 ]
 test = [
     "pytest>=9.0.2,<10.0.0",
+    "pytest-cov>=7.1.0,<8.0.0",
     "pytest-lazy-fixtures>=1.4.0,<2.0.0",
     "pytest-mock>=3.15.1,<4.0.0",
     "pytest-xdist>=3.8.0,<4.0.0",
@@ -113,6 +114,23 @@ warn_unused_configs = true
 module = ["pyfiglet", "twilio.rest.*"]
 ignore_missing_imports = true
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+xfail_strict = true
+
+[tool.coverage.run]
+branch = true
+source_pkgs = ["secret_santa"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if __name__ == .__main__.:",
+]
+
 [tool.taskipy.variables]
 all_paths = "src/secret_santa/ tests/"
 sources_only = "src/secret_santa/"
@@ -136,7 +154,7 @@ mypy = { cmd = "mypy {all_paths}", use_vars = true, help = "run mypy on sources 
 post_mypy = { cmd = "echo 'Done running the \"mypy\" task!'" }
 
 pre_test = { cmd = "echo 'Running the \"test\" task...'" }
-test = { cmd = "pytest -v {tests_only} -n auto", use_vars = true, help = "run all tests." }
+test = { cmd = "pytest -v {tests_only} -n auto --cov", use_vars = true, help = "run all tests and measure the code coverage." }
 post_test = { cmd = "echo 'Done running the \"test\" task!'" }
 
 pre_format = { cmd = "echo 'Running the \"format\" task...'" }
