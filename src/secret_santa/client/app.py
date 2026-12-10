@@ -8,6 +8,7 @@ import pyfiglet
 from typer import Option, Typer
 
 from secret_santa.secret_santa_module import SecretSanta, load_env
+from secret_santa.twilio_messaging_service import TwilioMessagingService
 from secret_santa.util import logging
 from secret_santa.util.logging import LoggingLevel
 
@@ -45,6 +46,7 @@ def run(
         participants_json_path=participants_path,
         show_arrangement=show_arrangement,
         dry_run=dry_run,
+        messaging_client=TwilioMessagingService(alphanumeric_id="SecretSanta"),
     ).run()
 
 

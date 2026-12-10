@@ -1,0 +1,73 @@
+name: CI
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+      - name: Install dependencies
+        run: uv sync --all-groups
+      - name: Check format
+        run: uv run task format_check
+      - name: Lint code
+        run: uv run task ruff_lint --output-format=github
+      - name: Check types
+        run: uv run task mypy
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # Every system reports its own result, instead of being cancelled as soon as another one fails.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ['3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+      - name: Install dependencies
+        run: uv sync --all-groups
+      - name: Run tests
+        run: uv run pytest tests --junitxml=junit.xml -n auto --cov
+      - name: Test reporter
+        uses: phoenix-actions/test-reporting@v15
+        if: success() || failure()
+        with:
+          name: Secret Santa tests on ${{ matrix.os }} (Python ${{ matrix.python-version }}) Report
+          path: junit.xml
+          reporter: java-junit
+          output-to: step-summary
+          only-summary: true
+          max-annotations: 0
+  # The one check for the branch rule on GitHub to name. It passes only when every job in `needs` passed, on every
+  # system the job ran on. To require another job, add it to `needs`.
+  required:
+    name: required
+    needs: [lint, test]
+    # Without this the job is skipped as soon as a needed job fails or the run is cancelled, and GitHub counts a
+    # skipped required check as passed.
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every needed job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "${NEEDS}" | jq --raw-output 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "${NEEDS}" | jq --exit-status 'length > 0 and all(.[]; .result == "success")' > /dev/null

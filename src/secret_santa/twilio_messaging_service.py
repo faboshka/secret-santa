@@ -3,23 +3,25 @@
 import os
 import re
 
-from attr import dataclass
 from twilio.rest import Client
 
 from secret_santa.const import TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_NUMBER
+from secret_santa.messaging_service import MessageResponse, MessageStatus
 from secret_santa.util import logging
 
-
-@dataclass(kw_only=True)
-class MessageResponse:
-    """Custom message response class to hold the response of the send message call.
-
-    Attributes:
-        status: The status of the send message call.
-
-    """
-
-    status: str
+# The statuses Twilio reports for an outgoing message, and the message status each of them maps to
+TWILIO_STATUS_TO_MESSAGE_STATUS: dict[str, MessageStatus] = {
+    "accepted": MessageStatus.accepted,
+    "scheduled": MessageStatus.accepted,
+    "queued": MessageStatus.queued,
+    "sending": MessageStatus.queued,
+    "sent": MessageStatus.sent,
+    "delivered": MessageStatus.delivered,
+    "read": MessageStatus.delivered,
+    "undelivered": MessageStatus.failed,
+    "failed": MessageStatus.failed,
+    "canceled": MessageStatus.failed,
+}
 
 
 class TwilioMessagingService:
@@ -103,6 +105,19 @@ class TwilioMessagingService:
 
         return twilio_number, twilio_account_sid, twilio_auth_token  # type: ignore
 
+    @staticmethod
+    def get_message_status(twilio_status: str | None) -> MessageStatus:
+        """Map the status Twilio reported for a message to a message status.
+
+        Args:
+            twilio_status: The status of the message as reported by Twilio.
+
+        Returns:
+            The message status the ``twilio_status`` maps to, ``MessageStatus.unknown`` in case it maps to none.
+
+        """
+        return TWILIO_STATUS_TO_MESSAGE_STATUS.get(str(twilio_status), MessageStatus.unknown)
+
     def send_message(
         self,
         body: str,
@@ -125,10 +140,10 @@ class TwilioMessagingService:
         # otherwise - Use the number provided in the environment
         if dry_run:
             # No need to actually send a message
-            return MessageResponse(status="Not executed (DRY RUN)")
+            return MessageResponse(status=MessageStatus.not_sent)
         response = self.twilio_client.messages.create(
             body=body,
             to=to,
             from_=self.alphanumeric_id if self.alphanumeric_id else self.twilio_number,
         )
-        return MessageResponse(status=str(response.status))
+        return MessageResponse(status=self.get_message_status(response.status))

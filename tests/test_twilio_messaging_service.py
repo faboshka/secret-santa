@@ -7,7 +7,8 @@ from pytest_lazy_fixtures import lf
 from pytest_mock import MockerFixture
 
 from secret_santa.const import TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_NUMBER
-from secret_santa.twilio_messaging_service import MessageResponse, TwilioMessagingService
+from secret_santa.messaging_service import MessageResponse, MessageStatus
+from secret_santa.twilio_messaging_service import TwilioMessagingService
 
 
 @pytest.fixture
@@ -128,6 +129,7 @@ def test_send_message(
     dry_run: bool,
 ) -> None:
     create_message_mock = mocker.patch("twilio.rest.api.v2010.account.message.MessageList.create")
+    create_message_mock.return_value.status = "queued"
     response = twilio_messaging_service_.send_message(
         body="Hello there :) This is the service send message test...",
         to="+0123456789",
@@ -135,8 +137,9 @@ def test_send_message(
     )
 
     if dry_run:
+        create_message_mock.assert_not_called()
         assert response == MessageResponse(
-            status="Not executed (DRY RUN)",
+            status=MessageStatus.not_sent,
         ), "The response returned does not match the response expected."
     else:
         create_message_mock.assert_called_once_with(
@@ -148,3 +151,35 @@ def test_send_message(
                 else twilio_messaging_service_.twilio_number
             ),
         )
+        assert response == MessageResponse(
+            status=MessageStatus.queued,
+        ), "The response returned does not match the response expected."
+
+
+@pytest.mark.parametrize(
+    ("twilio_status", "expected_message_status"),
+    [
+        ("accepted", MessageStatus.accepted),
+        ("scheduled", MessageStatus.accepted),
+        ("queued", MessageStatus.queued),
+        ("sending", MessageStatus.queued),
+        ("sent", MessageStatus.sent),
+        ("delivered", MessageStatus.delivered),
+        ("read", MessageStatus.delivered),
+        ("undelivered", MessageStatus.failed),
+        ("failed", MessageStatus.failed),
+        ("canceled", MessageStatus.failed),
+        # Statuses of incoming messages and a deprecated one, none of which is expected for a message sent
+        ("receiving", MessageStatus.unknown),
+        ("received", MessageStatus.unknown),
+        ("partially_delivered", MessageStatus.unknown),
+        ("a status Twilio may add", MessageStatus.unknown),
+        (None, MessageStatus.unknown),
+    ],
+)
+def test_get_message_status(twilio_status: str | None, expected_message_status: MessageStatus) -> None:
+    message_status = TwilioMessagingService.get_message_status(twilio_status)
+
+    assert message_status == expected_message_status, (
+        f"The Twilio status {twilio_status!r} was not mapped to the message status expected."
+    )
