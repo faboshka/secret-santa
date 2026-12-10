@@ -166,10 +166,11 @@ def run_cli(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str])
     Nothing here depends on the framework the command line is built with.
     """
     console_script = load_console_script(CONSOLE_SCRIPT)
-    # A wide and plain terminal, for the output not to be wrapped or styled
+    # A wide terminal, for the output not to be wrapped, and no colors. The terminal must not be declared a dumb one:
+    # where a terminal is assumed, as on GitHub Actions, the width of a dumb one is fixed at 80 columns.
     monkeypatch.setenv("COLUMNS", "200")
     monkeypatch.setenv("NO_COLOR", "1")
-    monkeypatch.setenv("TERM", "dumb")
+    monkeypatch.delenv("TERM", raising=False)
     # The startup delay is not worth waiting for
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
 
